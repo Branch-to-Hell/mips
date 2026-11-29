@@ -66,11 +66,37 @@ The cost is that every store waits ~3 cycles for the SDRAM. Even so, the data ca
 
 ## Victor
 
-<Placeholder kind="text" what="Victor's individual sheet">
-	<p><strong>Contribution:</strong> link to a PR or commit (e.g. pipeline registers #101, branches in ID #106, hazard unit #107).</p>
-	<p><strong>Annotated trace:</strong> one instruction you can run again, with your notes.</p>
-	<p><strong>Conclusion:</strong> a decision or fix of your own, and what you learned from it.</p>
-</Placeholder>
+### Contribution: the pipelined CPU
+
+I worked on the CPU core: the [pipeline registers (PR #101)](https://github.com/Branch-to-Hell/mips/pull/101), [branches and jumps resolved in ID (PR #106)](https://github.com/Branch-to-Hell/mips/pull/106), and the [hazard detection unit (PR #107)](https://github.com/Branch-to-Hell/mips/pull/107). Ariel and I also worked on the [full MIPS I integer set (PR #109)](https://github.com/Branch-to-Hell/mips/pull/109).
+
+The pipeline separates instruction fetch, decode, execute, memory access and writeback with IF/ID, ID/EX, EX/MEM and MEM/WB registers. The hazard unit holds PC and IF/ID when an instruction needs a result still in EX or MEM, and inserts a bubble into ID/EX. Branches are decided in ID; the next instruction is the delay slot. These behaviors are documented in [Pipeline](/pipeline/) and checked by `tc4.do`, `tc5.do`, `cpu6.do` and the R/I/J traces.
+
+### Annotated trace: `j j_target`
+
+From [`verif/traces/trace_J.txt`](https://github.com/Branch-to-Hell/mips/blob/main/verif/traces/trace_J.txt). To reproduce the trace, assemble `src/programs/tc16_trace.asm` with `python src/assembler/assembler.py src/programs/tc16_trace.asm`, then run `do trace.do` in ModelSim from `verif/`. The trace was captured from `mips_pipeline`; the notes below explain the control-flow decision I worked on.
+
+```
+Before: $t4 = 00000000
+
+Cycle 1  IF   PC = 00000024 -> bytes 08 00 00 0c -> word 0800000c
+Cycle 2  ID   IF/ID valid = 1; opcode = 000010 (j), target = 000000c
+              jump address = {(PC + 4)[31:28], target, 00} = 00000030
+              Jump = 1, RegWrite = 0, MemRead = 0, MemWrite = 0
+              hazard: stall = 0, redirect = 1
+              IF fetches 00000028 (delay slot); next fetch is 00000030
+Cycle 3  EX   ID/EX valid = 1; no register or memory write
+Cycle 4  MEM  EX/MEM valid = 1; MemRead = 0, MemWrite = 0
+Cycle 5  WB   MEM/WB valid = 1; RegWrite = 0, so no register changes
+
+After : $t4 = 00000000; the addi on the skipped path did not run
+```
+
+The jump's 26-bit target is shifted left by two bits and combined with the high four bits of `PC + 4`. Resolving it in ID redirects the fetch to `0x30`, while the instruction already fetched at `0x28` still runs. The assembler places a `nop` there for assembly programs, so this delay slot does not change `$t4`.
+
+### Conclusion: resolving control flow in ID
+
+I kept branch and jump decisions in ID and made the pipeline execute one delay-slot instruction. This allows the existing fetch to complete while the next PC is redirected, and it matches the behavior expected by MIPS code compiled for the CPU. The assembler inserts a `nop` in the slot for our hand-written programs. The trace taught me to check control flow across cycles: it is not enough to see the final jump target; the instruction at `PC + 4` and its side effects must also be accounted for.
 
 ## Uriel
 
