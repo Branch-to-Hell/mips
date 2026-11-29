@@ -19,7 +19,7 @@ cd ../..
 python src/tools/check_asm_errors.py
 ```
 
-Results on Nov 21, run again on Nov 27 with the same results (all PASS). Screenshot of the Nov 27 run: [`docs/evidence/2026-11-27_tests_pass_modelsim.png`](../evidence/2026-11-27_tests_pass_modelsim.png).
+Results on Nov 21, run again on Nov 27 with the same results (all PASS). Screenshot of the Nov 27 run: [`docs/evidence/2026-11-27_tests_pass_modelsim.png`](../../docs/evidence/2026-11-27_tests_pass_modelsim.png).
 
 | Testbench | What it runs | Result |
 |---|---|---|
@@ -86,9 +86,9 @@ Covers the whole Phase 1 set (20 instructions plus `addu subu addiu`), so the pr
 
 | Trace | Instruction | PC | Result |
 |---|---|---|---|
-| [`trace_R.txt`](../../verif/traces/trace_R.txt) | `add $t2, $t0, $t1` | 0x1C | `$t2` = 5 + 7 = 0x0000000C |
-| [`trace_I.txt`](../../verif/traces/trace_I.txt) | `lw $t3, 4($s1)` | 0x20 | `$t3` = mem[0x10010004] = 0xCAFE1234 |
-| [`trace_J.txt`](../../verif/traces/trace_J.txt) | `j j_target` | 0x24 | IF fetches the delay slot (0x28), then 0x30; `$t4` stays 0 |
+| [`trace_R.txt`](../traces/trace_R.txt) | `add $t2, $t0, $t1` | 0x1C | `$t2` = 5 + 7 = 0x0000000C |
+| [`trace_I.txt`](../traces/trace_I.txt) | `lw $t3, 4($s1)` | 0x20 | `$t3` = mem[0x10010004] = 0xCAFE1234 |
+| [`trace_J.txt`](../traces/trace_J.txt) | `j j_target` | 0x24 | IF fetches the delay slot (0x28), then 0x30; `$t4` stays 0 |
 
 Each trace has: state before; **IF** (PC, the 4 bytes, the word); **ID** (IF/ID register, fields, extended immediate, every control signal, operands read, stall and redirect); **EX** (ID/EX register, ALU inputs and result); **MEM** (EX/MEM register, memory bus); **WB** (MEM/WB register, register file write); state after. The testbench also checks the results and that each instruction took 5 consecutive cycles.
 

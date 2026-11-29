@@ -3,7 +3,6 @@ title: Project management and AI use
 description: Schedule and checkpoints, how we worked, the log of problems and agreements, and the declaration of AI use per module.
 ---
 
-import Placeholder from '../../components/Placeholder.astro';
 
 ## Schedule
 
@@ -54,10 +53,6 @@ Times were not measured with a clock. What simulation predicts for the same desi
 
 ## Problems and agreements
 
-<Placeholder kind="text" what="Complete the log: problems each member found, who solved them, and what was agreed">
-	<p>The rows below are the ones documented in the repository. Add your own (a bug you found, a decision you made).</p>
-</Placeholder>
-
 | Date | Problem or decision | What we did | Who |
 |---|---|---|---|
 | Nov 18 | The spec asks for PC = 0, one byte per address, big-endian, the professor's `add sub addi` codes and a visible halt; our first design differed | Changed all of them; kept the pipeline, MARS's memory map and the delay slot, which GCC needs ([where we differ, and why](/objectives/#where-we-differ-from-the-spec)) | Team |
@@ -72,20 +67,16 @@ Times were not measured with a clock. What simulation predicts for the same desi
 
 ## Declaration of AI use
 
-The spec asks to declare, **per module**, the tool, the purpose, what we kept or discarded and how we checked it. Our rule (`docs/workflow.md`): AI is used wherever it saves time, the test is asked for together with the module, and **nothing generated is done until a test proves it works**. Every member must be able to explain their module without notes.
-
-<Placeholder kind="text" what="Each owner fills in the Tool, Purpose and Kept / discarded columns for their modules (or writes 'no AI')">
-	<p>The "How we checked it" column is already filled from the real tests.</p>
-</Placeholder>
+Our rule (`docs/workflow.md`): AI is used where it saves time, but **nothing generated counts as done until a test proves it works**, and every member must be able to explain their module without notes.
 
 | Module | Owner | Tool | Purpose | Kept / discarded | How we checked it |
 |---|---|---|---|---|---|
-| CPU datapath, control, pipeline, hazard unit (`rtl/`) | Victor | Codex | Help understand the RTL and implement the CPU tasks, including pipeline registers, branch control and hazard detection | Kept the changes integrated into the CPU after review; adapted the design to the shared branch and contract as the project evolved | `tc4.do`, `tc5.do`, `cpu6.do`, `cpu11.do`, traces, MARS drill |
-| Full MIPS I, multiply/divide | Victor, Ariel | Codex (Victor); Claude Code (Ariel) | Help implement and review instruction decoding, execution and HI/LO behavior | Kept the instruction support that matched the reference trace; corrected mismatches during integration and review | Trace comparison with the reference simulator in Verilator |
-| Video, MMIO, top levels, halt (`rtl/`, `quartus/`) | Ariel | Claude Code | Write the Verilog, the testbenches and the Quartus settings from `contracts.md`; find bugs from ModelSim output | Kept what passed its testbench and then worked on the board; what failed was fixed or rewritten before the PR | `mmio.do`, `halt.do`, `cpu14.do`, the board |
-| SDRAM bridge, caches, `top_doom` | Ariel | Claude Code | Design and write the bridge and both caches, the Platform Designer system and the Verilator tests with random delays | Kept after passing with Intel's controller model, random delays and Doom in Verilator; the data cache stayed write-through (see Ariel's conclusion) | `doom_mem.do` with Intel's controller model, Verilator with random delays, Doom in Verilator |
-| Assembler (`src/assembler/`) | Uriel | Claude | Improving the code, helping fix program errors, and a clearer usage section in the assembler README | Kept what produced the expected output on screen (`.asm` to `.hex`) and passed the error checks; discarded what printed the wrong output or did not save the files correctly, and was fixed before the PR | Dumps compared with MARS, `check_asm_errors.py`, `drill.py` |
-| Reference simulator, drill, GCC setup, C library, Doom build (`src/tools/`, `src/c/`) | Uriel | Claude | Improving the code, helping fix errors in the simulator, and adding the memory dump and the register-state option | Kept what matched the contract and the PC reference in the trace comparison; discarded what did not match, such as a wrong default register state or parameters not saved correctly | Trace comparison, millions of random soft-float and division checks against the PC |
-| Game of Life, test programs, algorithm (`src/programs/`) | Yocelyn | TODO | TODO | TODO | MARS, `life.do`, `tc15.do`, the board |
-| Doom platform layer (`src/doom/`) | Yocelyn, Ariel | TODO | TODO | TODO | Doom on the PC with the same code, then Verilator pixel comparison |
-| Website and report (`web/`) | Yocelyn, Ariel | Claude Code | Ariel: structure, diagrams and tables built from the repository's docs, test results and lab photos. Yocelyn: TODO | Ariel: kept after checking every number against the repository; sections the team didn't want were removed. Yocelyn: TODO | Every number and table checked against the repository and the test results |
+| CPU datapath, control, pipeline, hazard unit (`rtl/`) | Victor | Codex | Understand the RTL; implement pipeline registers, branch control and hazard detection | Kept what passed review; adapted to the shared contract | `tc4.do`, `tc5.do`, `cpu6.do`, `cpu11.do`, traces, MARS drill |
+| Full MIPS I, multiply/divide | Victor, Ariel | Codex (Victor), Claude Code (Ariel) | Implement and review decoding, execution and HI/LO | Kept what matched the reference trace; fixed mismatches | Trace comparison with the reference simulator in Verilator |
+| Video, MMIO, top levels, halt (`rtl/`, `quartus/`) | Ariel | Claude Code | Write the Verilog, testbenches and Quartus settings from `contracts.md` | Kept what passed its testbench and worked on the board | `mmio.do`, `halt.do`, `cpu14.do`, the board |
+| SDRAM bridge, caches, `top_doom` | Ariel | Claude Code | Design the bridge, both caches and the Platform Designer system | Kept after Intel's controller model and random delays; data cache stayed write-through | `doom_mem.do`, Verilator with random delays, Doom in Verilator |
+| Assembler (`src/assembler/`) | Uriel | Claude | Improve the code, fix errors, clearer README | Kept what produced the expected `.hex` and passed the error checks | Dumps compared with MARS, `check_asm_errors.py`, `drill.py` |
+| Reference simulator, GCC setup, C library (`src/tools/`, `src/c/`) | Uriel | Claude | Fix simulator errors; add the memory dump and register-state option | Discarded what did not match the contract or the PC reference | Trace comparison, random soft-float and division checks against the PC |
+| Game of Life, test programs, algorithm (`src/programs/`) | Yocelyn, Ariel | Claude (Yocelyn), Claude Code (Ariel) | Yocelyn: learn how to write each program after studying the idea. Ariel: port to the board's MMIO and fix review findings | Discarded the Gosper glider gun (36 columns, the board has 32); tests and algorithm kept, corrected after review | MARS (`$t0 = 0x600d`; results 4, 4, 0), `life.do`, `tc15.do`, the board |
+| Doom platform layer (`src/doom/`) | Ariel | Claude Code | Port doomgeneric: boot, SDRAM linker script, WAD in memory, video mode B, controls | Kept what drew the same frames as the PC build | Doom on the PC, then Verilator pixel comparison, the board |
+| Website and report (`web/`) | Yocelyn, Ariel | Claude Code | Structure, diagrams and tables from the repository's docs and results | Removed sections the team didn't want | Every number checked against the repository |

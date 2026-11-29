@@ -144,36 +144,6 @@
 	color: var(--sl-color-gray-3);
 }
 
-/* Missing content: photos, videos and text the team still has to add (src/components/Placeholder.astro) */
-.placeholder {
-	margin: 1.5rem 0;
-	padding: 1rem 1.25rem;
-	border: 2px dashed var(--sl-color-orange);
-	border-radius: 0.5rem;
-	background: var(--sl-color-orange-low);
-	color: var(--sl-color-white);
-}
-:root[data-theme='light'] .placeholder {
-	color: var(--sl-color-black);
-}
-.placeholder .ph-label {
-	display: inline-block;
-	margin-bottom: 0.4rem;
-	padding: 0.1rem 0.5rem;
-	border-radius: 0.25rem;
-	background: var(--sl-color-orange);
-	color: var(--sl-color-black);
-	font-size: var(--sl-text-xs);
-	font-weight: 700;
-	letter-spacing: 0.05em;
-}
-.placeholder .ph-title {
-	font-weight: 700;
-}
-.placeholder p {
-	margin: 0.25rem 0 0;
-}
-
 /* Full-screen diagrams, for presenting (src/components/FullscreenButton.astro) */
 .diagram:fullscreen {
 	display: flex;

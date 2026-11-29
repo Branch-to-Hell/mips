@@ -10,8 +10,8 @@ The four folders the professor asks for:
 | Folder | What it holds |
 |---|---|
 | [`rtl/`](rtl/) | All the Verilog: the CPU (`mips_pipeline.v` and its modules, the single-cycle `mips_cpu.v`), memories, MMIO, VGA and the board top-levels (`top_*.v`) |
-| [`verif/`](verif/) | Testbenches (`*_tb.v`) and their ModelSim scripts (`*.do`). [`verif/traces/`](verif/traces/): the annotated R, I and J traces (TC-16). [`verif/results/`](verif/results/): expected vs observed results |
-| [`docs/`](docs/) | Plan, workflow, technical contracts, test coverage (`tc16/`), the graded algorithm (`tc15_algorithm.md`), lab checklists and [`docs/evidence/`](docs/evidence/) (board photos and videos, individual sheets) |
+| [`verif/`](verif/) | Testbenches (`*_tb.v`) and their ModelSim scripts (`*.do`). [`verif/traces/`](verif/traces/): the annotated R, I and J traces (TC-16). [`verif/results/`](verif/results/): the graded algorithm (`tc15_algorithm.md`) and the test coverage with expected vs observed results (`tc16_coverage.md`) |
+| [`docs/`](docs/) | Plan, workflow, technical contracts, lab checklists and [`docs/evidence/`](docs/evidence/) (board photos and screenshots) |
 | [`src/`](src/) | Everything that is not Verilog: [`src/assembler/`](src/assembler/) (our assembler), [`src/programs/`](src/programs/) (assembly programs), [`src/c/`](src/c/) (C programs: GCC setup, `crt0.S`, linker script), [`src/tools/`](src/tools/) (reference simulator, professor drill, converters), [`src/doom/`](src/doom/) (Doom for our CPU) |
 
 Three extra folders that don't fit those four:
@@ -97,7 +97,7 @@ From the repo root:
 | `python src/tools/drill.py src/programs/drill/drill_sort.asm` | A MARS program on our CPU, compared with MARS (also `drill_stats`, `drill_pseudo`) |
 | `make -C verif/verilator compare PROG=<name>` (WSL) | Our CPU in Verilator gives the same trace as the reference simulator ([`verif/verilator/README.md`](verif/verilator/README.md)) |
 
-Which test covers each instruction and case, and the results: [`docs/tc16/README.md`](docs/tc16/README.md). Expected vs observed results: [`verif/results/`](verif/results/).
+Which test covers each instruction and case, and the results: [`verif/results/tc16_coverage.md`](verif/results/tc16_coverage.md).
 
 ## C programs
 
