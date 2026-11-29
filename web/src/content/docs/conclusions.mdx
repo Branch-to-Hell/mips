@@ -118,11 +118,59 @@ The assembler writes its images to `mem/` by default, because that is where Quar
 
 ## Yocelyn
 
-<Placeholder kind="text" what="Yocelyn's individual sheet">
-	<p><strong>Contribution:</strong> link to a PR or commit (e.g. the Game of Life #69, edit mode #75, the graded algorithm #103).</p>
-	<p><strong>Annotated trace:</strong> one instruction you can run again, with your notes.</p>
-	<p><strong>Conclusion:</strong> a decision or fix of your own, and what you learned from it.</p>
-</Placeholder>
+**Contribution.** Each task links to its pull request.
+
+| Task | What I did | Link |
+|---|---|---|
+| LIFE-1, LIFE-2 | Game of Life in MARS: 32x24 board with 4x4 cells, two buffers, the rules, wrap-around edges, keyboard controls | [PR #69](https://github.com/Branch-to-Hell/mips/pull/69) |
+| TC-4 | 6 self-checking test programs, one per instruction group (R, shifts, I, memory, branches, jumps) | [PR #70](https://github.com/Branch-to-Hell/mips/pull/70) |
+| TC-5 | 4 hazard test programs (data, load-use, branches, jumps) | [PR #98](https://github.com/Branch-to-Hell/mips/pull/98) |
+| LIFE-4 | Live-cell bar on the LEDs (LEDR9-1) | [PR #100](https://github.com/Branch-to-Hell/mips/pull/100) |
+| TC-15 | Graded algorithm "frequency of a value" with three inputs, one of them an edge case | [PR #103](https://github.com/Branch-to-Hell/mips/pull/103) |
+
+**AI use.** Tool in every module: Claude (Anthropic). My way of working was the same each time: I first studied the idea (what the instruction group does, what a hazard is, how the board's memory map works), used Claude to learn how to write the code for it, and then ran and checked everything myself.
+
+| Module | Purpose | Kept, changed or discarded | How I checked it |
+|---|---|---|---|
+| `life.asm` | Learn how to write the program from the specification | Discarded the Gosper glider gun because it does not fit (36 columns against 32). Changed the first design after reading `contracts.md`: framebuffer at `0x1004_0000`, 4x4 cells, no `nop`s | Ran it in MARS and tested every key |
+| `tc4_*.asm` | Learn how to write self-checking tests | Kept the structure of one program per instruction group, each storing its results for comparison | Ran the 6 files in MARS; all end with `$t0 = 0x600d` |
+| `tc5_*.asm` | Learn how hazards work and how to test them | Kept the 4 programs (data, load-use, branch, jump). The review found problems, and Ariel made the corrections (see the conclusion) | Ran the 4 files in MARS; reviewed in PR #98 (all 4 pass, and fail when writes are delayed) |
+| `life_board.asm` (LED bar) | Add the bar to the board program | Kept LEDR0 as "running" and put the bar on LEDR9-1 | Read LEDR and HEX in the MMIO area of MARS, paused and running; reviewed in PR #100 |
+| `count_value_in1-3.asm` | Learn how to write the algorithm and its pseudocode | The algorithm, register map and data map were accepted in review. Ariel fixed the integration problem (data initialization) | Ran the 3 inputs in MARS: results 4, 4 and 0, as expected; reviewed in PR #103 |
+
+**Annotated trace.** Reproduce it in MARS with `count_value_in1.asm`: assemble with F3 and step with F7. Addresses are MARS's (base `0x00400000`); on the board the PC starts at 0. The control signals match the table on the [Datapath](/datapath/) page.
+
+*R-type: `slt $t6, $zero, $t0` at PC `0x00400018`*
+
+- Word `0x0008702A` = `000000 00000 01000 01110 00000 101010`
+- Fields: opcode 0, rs = 0 (`$zero`), rt = 8 (`$t0`), rd = 14 (`$t6`), shamt = 0, funct = `0x2A`
+- Controls: RegDst = 1, ALUSrc = 0, MemtoReg = 0, RegWrite = 1, MemRead = 0, MemWrite = 0, Branch = 0, Jump = 0, ALU = slt
+- Before: `$t0` = 8, `$t6` = 0. The ALU compares `0 < 8` (signed) and gives 1.
+- After: `$t6` = 1. Next PC = `0x0040001C`.
+
+*I-type: `lw $t1, 4($s0)` at PC `0x00400008`*
+
+- Word `0x8E090004` = `100011 10000 01001 0000000000000100`
+- Fields: opcode `0x23`, rs = 16 (`$s0`), rt = 9 (`$t1`), immediate = 4
+- Controls: RegDst = 0, ALUSrc = 1, MemtoReg = 1, RegWrite = 1, MemRead = 1, MemWrite = 0, Branch = 0, Jump = 0, ALU = add
+- Before: `$s0` = `0x10010000`, `$t1` = 0. Effective address `0x10010000 + 4 = 0x10010004`, aligned to 4. Memory holds 3 (the target).
+- After: `$t1` = 3. Next PC = `0x0040000C`.
+
+*J-type: `j loop` at PC `0x0040003C`*
+
+- Word `0x08100008` = `000010 00000100000000000000001000`
+- Fields: opcode 2, index = `0x100008`
+- Controls: Jump = 1, RegWrite = 0, MemRead = 0, MemWrite = 0, Branch = 0
+- Target: the top 4 bits of PC + 4 are 0000, the index is shifted left 2 bits (`0x100008 x 4 = 0x00400020`).
+- After: no register changes. Next PC = `0x00400020` (the label `loop`).
+
+**Conclusion.** I began by studying each part of the project, one at a time: how to write a program for this CPU, what a hazard is, how the board's memory and I/O are laid out. I used Claude to learn how to write the code, and I did all the running and checking myself. I will be honest that understanding the whole system completely has been hard for me, because the time was very short. Most design decisions were made by the team lead, Ariel, who already knew what the project needed to work on the FPGA (for example the memory map in `contracts.md`). My work was to learn those decisions and build my programs on top of them. What taught me the most was the review feedback on my three larger pull requests. Ariel made all the necessary corrections after the reviews, and I studied each one to understand it:
+
+- **Tests can have bugs too (#98).** The `fail:` handler of my hazard tests used `lui`, `ori` and `add` back to back, which are hazards themselves. On a CPU with broken hazards it showed `BA0000` instead of `BAD0nn`, which is exactly when you need to know which test failed. The fix is to put independent instructions between those three. Another test said "callee copies `$ra`" but only compared 1 with 1 and never checked `$s2`. Also, because the assembler always inserts a `nop`, my tests never check the delay slot itself. I learned that a test must not depend on the thing it is testing, and that a check that cannot fail proves nothing.
+- **Choose a scale from the range of the data (#100).** My LED bar used 16 live cells per LED, so it saturated at 144 live cells and with a random board all 9 LEDs stayed on. Dividing the range (768 cells / 9 LEDs, about 86) makes the bar actually move. I also learned that after changing a program you must regenerate the `.hex` files, or the board keeps running the old one.
+- **Correct in the simulator is not correct on the hardware (#103).** The algorithm gave 4, 4 and 0 in MARS, but `data_memory.v` had no initialization file, so on our CPU `n` and `target` read 0 and all three results were 0. The data has to be loaded into memory too. After Ariel fixed this, the board gave 4 for input 1 (see [Algorithm](/algorithm/#on-the-board)).
+
+I can explain my three traces and my test programs, and I am still learning the parts of the CPU that I did not write.
 
 ## Team conclusion
 
