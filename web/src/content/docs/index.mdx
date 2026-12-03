@@ -1,12 +1,13 @@
 ---
-title: MIPS on the DE10-Lite
-description: A 5-stage pipelined MIPS processor in Verilog with our own assembler, running the graded algorithm, Conway's Game of Life and Doom on an FPGA.
+title: DOOM on our MIPS
+description: The original Doom running on a 5-stage pipelined MIPS processor we designed in Verilog, on a DE10-Lite FPGA. CPU, caches, SDRAM, video and boot loader built from scratch.
 template: splash
 hero:
-  tagline: A 5-stage pipelined MIPS processor in Verilog, with our own assembler, running the graded algorithm, Conway's Game of Life and Doom on the DE10-Lite.
+  title: We built a CPU. Then it ran Doom.
+  tagline: A 5-stage pipelined MIPS processor in Verilog, designed from scratch by four students, running the original Doom on a DE10-Lite FPGA.
   actions:
-    - text: Explore the project
-      link: /objectives/
+    - text: How Doom runs
+      link: /doom/
       icon: right-arrow
     - text: GitHub
       link: https://github.com/Branch-to-Hell/mips
@@ -15,17 +16,47 @@ hero:
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import { Image } from 'astro:assets';
-import doomShooting from '../../assets/lab/doom-shooting.jpg';
 
 <figure class="media">
-	<Image src={doomShooting} alt="Doom on the VGA monitor, driven by our MIPS on the DE10-Lite: the player fires the pistol in E1M1" />
-	<figcaption>Doom on our MIPS, on the DE10-Lite's VGA output (Nov 26). The CPU, the memory system and the video are ours; the game is the original, compiled with GCC.</figcaption>
+	<video controls preload="metadata" poster="/media/doom-gameplay-pip.jpg" src="/media/doom-gameplay-pip.mp4"></video>
+	<figcaption>Doom on our MIPS, on the DE10-Lite's VGA output (Nov 26): title screen, demo, menus and a new game in E1M1. Bottom left: the board, played with its switches. The CPU, the caches, the memory system and the video are ours; the game is the original, compiled with GCC.</figcaption>
 </figure>
 
-## One processor, three levels
+## In numbers
 
-The same CPU and the same system (`rtl/life_system.v`) run all three. Each level only adds what the previous one didn't need.
+| | |
+|---|---|
+| CPU | Our own 5-stage pipeline (IF, ID, EX, MEM, WB), hazard unit, branch delay slot, **25 MHz** |
+| Instruction set | MIPS I integer (~50 instructions), big-endian, no FPU: enough for GCC |
+| Memory | 64 MB SDRAM for Doom and its 4 MB WAD, **8 KB instruction cache + 16 KB data cache** |
+| Video | 320 × 200, 256-color palette, doubled to 640 × 400 on VGA |
+| Doom | Title screen **1.15 s** after KEY0, demo at **~8 frames per second**, playable with the switches |
+| FPGA | Intel MAX 10: **8,018 logic elements (16 %)**, 147 of 182 memory blocks, 5.4 ns of setup slack |
+
+## How Doom fits on a board with 182 KB of memory
+
+<CardGrid>
+	<Card title="SDRAM and caches" icon="seti:db">
+		Doom needs ~11 MB, so it runs from the board's 64 MB SDRAM. Two caches answer most accesses; the
+		data cache alone took the demo from 4.2 to 7.8 fps. [How Doom runs](/doom/#12-sdram-and-caches)
+	</Card>
+	<Card title="A palette video mode" icon="seti:image">
+		One byte per pixel and a 256-color palette in hardware: 64 KB instead of 256 KB, and Doom's red
+		flash is just a palette change. [Video mode B](/doom/#3-video-mode-b-and-the-palette)
+	</Card>
+	<Card title="GCC and our own C library" icon="seti:c">
+		The original source via doomgeneric, compiled for MIPS I with soft float. The build refuses any
+		instruction our CPU doesn't run. [Compiled with GCC](/doom/#4-compiled-with-gcc)
+	</Card>
+	<Card title="Proven in simulation first" icon="approve-check">
+		Verilator ran our RTL until it drew Doom's title screen identical to the PC's. On the board it
+		worked on the first try. [Simulation and the board](/doom/#evidence-simulation-and-the-board)
+	</Card>
+</CardGrid>
+
+## The course project behind it
+
+It started as the final project of a Computer Architecture course. The same CPU and the same system (`rtl/life_system.v`) run all three levels; each one only adds what the previous one didn't need.
 
 <div class="levels">
 <CardGrid>
@@ -47,16 +78,7 @@ The same CPU and the same system (`rtl/life_system.v`) run all three. Each level
 </CardGrid>
 </div>
 
-## In numbers
-
-| | |
-|---|---|
-| CPU | 5-stage pipeline (IF, ID, EX, MEM, WB), hazard unit, 1 branch delay slot, 25 MHz |
-| Instructions | The 12 required + the rest of the MIPS I integer set (~50), so GCC's code runs |
-| Game of Life build | 5,528 logic elements (11 % of the FPGA), 26 % of the memory bits, 7.6 ns of setup slack |
-| Doom build | 8,018 logic elements (16 %), 147 of 182 memory blocks, 5.4 ns of setup slack |
-| Doom | **Runs on the board**: title screen, demo and a playable game (Nov 26). In simulation: title 1.15 s after KEY0, ~7.8 frames per second |
-| Tests | Every case of the professor's list, all PASS ([tests](/tests/)) |
+Every case of the professor's test list passes: [tests and traces](/tests/).
 
 ## Graded version
 

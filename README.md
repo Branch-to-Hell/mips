@@ -1,106 +1,132 @@
-# Pipelined MIPS on the DE10-Lite
+# DOOM on a MIPS CPU we built from scratch
 
-A 5-stage pipelined MIPS processor in Verilog for the DE10-Lite (MAX 10), with our own assembler, Conway's Game of Life on VGA and, as the team goal, Doom.
-Start with [`docs/project-plan.md`](docs/project-plan.md), then [`docs/workflow.md`](docs/workflow.md) and [`docs/contracts.md`](docs/contracts.md).
+**A 5-stage pipelined MIPS processor, written in Verilog by four students, running the original Doom on a DE10-Lite FPGA.**
+CPU, caches, SDRAM bridge, VGA video and boot loader are ours. The game is the real one: id Software's code via [doomgeneric](https://github.com/ozkl/doomgeneric), compiled with GCC for our CPU.
 
-## Folders
+https://github.com/user-attachments/assets/7e89bbeb-5620-4d6e-82e8-f8efd8745af9
 
-The four folders the professor asks for:
+<p align="center">
+  <b><a href="https://mips-web.vercel.app">Website</a></b> ·
+  <a href="https://mips-web.vercel.app/doom/">How Doom runs</a> ·
+  <a href="#run-it-yourself">Run it yourself</a>
+</p>
+
+## In numbers
+
+| | |
+|---|---|
+| CPU | Our own 5-stage pipeline (IF, ID, EX, MEM, WB), hazard unit, branch delay slot, **25 MHz** |
+| Instruction set | MIPS I integer (~50 instructions), big-endian, no FPU: enough for GCC |
+| Memory | 64 MB SDRAM for Doom and its 4 MB WAD, **8 KB instruction cache + 16 KB data cache** on chip |
+| Video | 320 × 200, 256-color palette, doubled to 640 × 400 on VGA |
+| Speed | Title screen **1.15 s** after pressing start, demo at **~8 frames per second** |
+| FPGA | Intel MAX 10 (DE10-Lite): **16 %** of the logic, 147 of 182 memory blocks |
+| Controls | 10 switches + 1 push button |
+
+## How it works
+
+```mermaid
+flowchart LR
+    PC["PC (USB / JTAG)"] -- "doom.bin + doom1.wad" --> SDRAM
+    subgraph FPGA["MAX 10 FPGA"]
+        CPU["MIPS pipeline<br/>5 stages, 25 MHz"]
+        IC["I-cache 8 KB"]
+        DC["D-cache 16 KB"]
+        BR["SDRAM bridge"]
+        VID["Video mode B<br/>320x200 + palette"]
+        IO["Switches, keys,<br/>LEDs, HEX, timer"]
+        CPU --> IC --> BR
+        CPU --> DC --> BR
+        CPU --> VID
+        CPU --> IO
+    end
+    BR --> SDRAM["64 MB SDRAM<br/>code, heap, WAD"]
+    VID --> VGA["VGA monitor"]
+```
+
+Doom didn't fit, so every piece on the way solves one problem:
+
+| Problem | Solution |
+|---|---|
+| Doom needs ~11 MB; the whole FPGA has ~182 KB of memory | Run from the board's **SDRAM** (`0x2000_0000`), stack kept on chip |
+| A load from the SDRAM takes ~8 cycles | The CPU **stalls** on a miss; two **caches** answer most accesses. The data cache alone took the demo from **4.2 to 7.8 fps** |
+| 320 × 200 at 4 bytes per pixel would be 256 KB of video memory | **1 byte per pixel + a 256-color palette** in hardware: 64 KB, and Doom's red flash is just a palette change |
+| Tens of thousands of lines of C | **GCC** (`-march=mips1 -EB -msoft-float`) with our own minimal C library, soft float and 64-bit division; the build refuses any instruction our CPU doesn't run (`lwl`/`lwr`, FPU, MIPS32) |
+| Quartus can't preload the SDRAM | A **boot loader** on chip waits for KEY0 while the PC writes Doom and the WAD over JTAG |
+| No keyboard | **Switches** mapped to Doom keys (held or momentary), KEY0 fires |
+
+Everything was proven in simulation before touching the board: in **Verilator** the same RTL draws Doom's title screen **identical, pixel by pixel,** to Doom built for the PC. The first time on the board, it worked the same.
+
+| Verilator (Nov 23) | The board (Nov 26) |
+|---|---|
+| ![Doom's title screen drawn by our CPU in Verilator](docs/evidence/2026-11-23_doom6_title_verilator.png) | ![Doom's title screen on the VGA monitor, from the DE10-Lite](docs/evidence/2026-11-26_doom7_title_board.jpg) |
+
+More: [how Doom runs](https://mips-web.vercel.app/doom/), [the pipeline](https://mips-web.vercel.app/pipeline/), [`docs/contracts.md`](docs/contracts.md) (every memory map and interface).
+
+## Controls
+
+| Input | Doom | | Input | Doom |
+|---|---|---|---|---|
+| SW0 / SW1 | Forward / back | | SW6 | Enter (menu) |
+| SW2 / SW3 | Turn left / right | | SW7 | Escape |
+| SW4 | Run | | SW8 | Strafe (with SW2/SW3) |
+| SW5 | Use, open doors | | SW9 | Next weapon |
+| KEY0 | **Fire** | | KEY1 | Reset the CPU |
+
+To start a game from the title screen: SW6 up and down 4 times (menu → New Game → episode → skill).
+
+## Run it yourself
+
+You need the shareware **`DOOM1.WAD` v1.9** (freely distributable, not in this repo) at `build/wad/doom1.wad`: 4,196,020 bytes, SHA-1 `5b2e249b9c5133ec987b3ea77596381dc0d6bc1d`.
+Build tools, in WSL / Ubuntu: `gcc-mips-linux-gnu`, `make`, `verilator`, Python 3.
+
+**Without a board (Verilator).** Simulates the whole system cycle by cycle, our RTL included:
+
+```
+make -C src/doom                       # Doom for our CPU -> build/doom/doom.bin
+make -C verif/verilator doom-check     # run it, save the frames, compare the title with the PC build
+```
+
+Frames land in `build/verilator/doom/` (`frame_000.png` is the title screen). Details: [`verif/verilator/README.md`](verif/verilator/README.md).
+
+**On a DE10-Lite.** Quartus Prime Lite 20.1:
+
+1. Compile the `top_doom` revision of [`quartus/mips.qpf`](quartus/) and program `top_doom.sof`.
+2. Load Doom and the WAD into the SDRAM over JTAG:
+   ```
+   system-console -cli --script=src/tools/wad_load.tcl build/doom/doom.bin 0
+   system-console -cli --script=src/tools/wad_load.tcl build/wad/doom1.wad
+   ```
+3. Plug in a VGA monitor, all switches down, press **KEY0**.
+
+Step by step, with what every error on the LEDs/HEX means: [`docs/doom-lab-checklist.md`](docs/doom-lab-checklist.md). Build flags, the WAD in memory and the PC reference build: [`src/doom/README.md`](src/doom/README.md).
+
+## Also in this repo
+
+- **Conway's Game of Life** in hand-written assembly on VGA, played with the switches ([`src/programs/`](src/programs/), [video](https://mips-web.vercel.app/game-of-life/)).
+- **Our own MIPS assembler** in Python, with listings and memory images ([`src/assembler/`](src/assembler/)), and a reference simulator that the Verilog is checked against, trace for trace ([`src/tools/`](src/tools/)).
+- **The course project** it all started as: the required instructions, the graded algorithm, every test and trace. Guide: [`docs/course-project.md`](docs/course-project.md); report: [the website](https://mips-web.vercel.app/objectives/).
 
 | Folder | What it holds |
 |---|---|
-| [`rtl/`](rtl/) | All the Verilog: the CPU (`mips_pipeline.v` and its modules, the single-cycle `mips_cpu.v`), memories, MMIO, VGA and the board top-levels (`top_*.v`) |
-| [`verif/`](verif/) | Testbenches (`*_tb.v`) and their ModelSim scripts (`*.do`). [`verif/traces/`](verif/traces/): the annotated R, I and J traces (TC-16). [`verif/results/`](verif/results/): the graded algorithm (`tc15_algorithm.md`) and the test coverage with expected vs observed results (`tc16_coverage.md`) |
-| [`docs/`](docs/) | Plan, workflow, technical contracts, lab checklists and [`docs/evidence/`](docs/evidence/) (board photos and screenshots) |
-| [`src/`](src/) | Everything that is not Verilog: [`src/assembler/`](src/assembler/) (our assembler), [`src/programs/`](src/programs/) (assembly programs), [`src/c/`](src/c/) (C programs: GCC setup, `crt0.S`, linker script), [`src/tools/`](src/tools/) (reference simulator, professor drill, converters), [`src/doom/`](src/doom/) (Doom for our CPU) |
+| [`rtl/`](rtl/) | All the Verilog: CPU, caches, SDRAM bridge, video, MMIO, board top levels (`top_doom.v`, `top_life.v`) |
+| [`src/doom/`](src/doom/) | doomgeneric + our platform layer, linker script, boot loader |
+| [`src/c/`](src/c/) | GCC setup and our minimal C library |
+| [`verif/`](verif/) | ModelSim testbenches and the Verilator harness |
+| [`quartus/`](quartus/) | The Quartus project, one revision per board image |
+| [`docs/`](docs/) | Contracts (memory maps, interfaces), lab checklists, evidence |
+| [`web/`](web/) | The website (Astro Starlight) |
 
-Three extra folders that don't fit those four:
+## Known limitations
 
-| Folder | What it holds |
-|---|---|
-| [`quartus/`](quartus/) | The Quartus project `mips.qpf`. One revision per board image: `top_life`, `program`, `mmio_test`, `video_test`, `video_b_test`, `sdram_test` (`.qsf` + `.sdc`) |
-| [`mem/`](mem/) | Memory images written by the assembler (`<name>.hex`, `_bytes.hex`, `_b0`–`_b3.hex`, `_data.hex`), read by the testbenches and by Quartus |
-| [`web/`](web/) | The report website (Astro Starlight, deployed on Vercel) |
+- ~8 fps: playable, but choppy. Forwarding in the pipeline and a write buffer are the next speed-ups (most cycles now go to hazard stalls and write-through stores).
+- After a CPU-only reset (KEY1 then KEY0) Doom starts but its menu doesn't respond; a full reload works every time.
+- No sound, no saves (no file system).
 
-`rtl/`, `verif/`, `quartus/` and `mem/` are side by side, so the testbenches and the `.qsf` files use relative paths (`../rtl/…`, `../mem/…`).
+## Team
 
-## What you need
+**Branch to Hell**: [Ariel](https://github.com/Rxjaz) (FPGA platform: video, SDRAM, caches, Doom on the board) · [Victor](https://github.com/VictorManuA) (CPU core and pipeline) · [Uriel](https://github.com/moonlight9515l) (assembler, simulator, GCC and the Doom build) · [Yocelyn](https://github.com/altamirayocelyn) (Game of Life, test programs, report).
 
-| Tool | For |
-|---|---|
-| Python 3 (no extra packages) | The assembler and the tools in `src/tools/` |
-| ModelSim - Intel FPGA Starter Edition 20.1 (`vsim` on the PATH) | The testbenches in `verif/` |
-| Quartus Prime Lite 20.1 + the DE10-Lite USB-Blaster driver | Building and loading board images |
-| MARS 4.5 (`Mars4_5.jar`) | Only for `drill.py`, which compares with MARS |
-| WSL (Ubuntu) with `gcc-mips-linux-gnu`, `make`, `verilator` | Only for C programs and Verilator |
+## License
 
-## From an assembly program to the board (TC-3)
-
-**1. The program.** Put it in `src/programs/<name>.asm`. Write it like in MARS with *Delayed branching* off: our assembler puts a `nop` after every branch and jump, so the program behaves the same. It accepts the pseudo-instructions `li`, `la`, `move` and `nop`, and `.text`, `.data`, `.word`, `.space` (all the syntax: [`src/assembler/README.md`](src/assembler/README.md)). Data starts at `0x10010000` and the stack at `0x7FFFEFFC`, like MARS; LEDs, HEX displays, switches and keys are memory-mapped at `0xFFFF0010`–`0xFFFF0027` ([`docs/contracts.md`](docs/contracts.md), "MMIO registers"). A MARS program with other pseudo-instructions or with `syscall`: use `drill.py` (step 3), which rewrites them.
-
-**2. Generate the image**, from the repo root:
-
-```
-python src/assembler/assembler.py src/programs/<name>.asm
-```
-
-```
-OK: 24 instructions, 11 data words
-Files generated in: C:\...\mips\mem
-To run it on the board, put these lines in quartus/program.qsf and compile the 'program' revision:
-    set_parameter -name PROGRAM "count_value_in1"
-    set_parameter -name WITH_DATA 1
-```
-
-It writes `mem/<name>.hex` (one instruction per line), `<name>_bytes.hex` (one byte per address, big-endian: the professor's image), `<name>_b0`–`_b3.hex` (the 4 instruction memory banks) and `<name>_data.hex` (`.data`). An error prints the line and the reason and writes nothing (`Error: line 5, instruction 'j': misaligned target ...`). `--list` prints the listing; `--help` shows every option.
-
-**3. Check it in simulation** (optional, seconds). `drill.py` runs the original program in MARS and our image on the board's hardware in ModelSim, and compares every register and the data:
-
-```
-python src/tools/drill.py src/programs/<name>.asm
-```
-
-It must end with `PASS`. Details and what to do if it fails: [`docs/tc12_drill.md`](docs/tc12_drill.md). Without MARS: `python src/tools/ref_sim.py mem/<name>.hex --dump-regs` runs it on the reference simulator.
-
-**4. Load it on the board.**
-1. Paste the two `set_parameter` lines from step 2 into `quartus/program.qsf` (they replace the ones there).
-2. Open `quartus/mips.qpf` in Quartus, pick the revision `program` (*Project → Revisions*, or the drop-down in the toolbar) and compile (*Processing → Start Compilation*, about 3 minutes). The program goes into the on-chip memory at compile time.
-3. *Tools → Programmer*: *Hardware Setup* = USB-Blaster, add `quartus/output_files/program.sof`, *Start*.
-
-**5. Run it and read the result.** The program starts as soon as the board is programmed (PC = 0).
-- What the program writes to LEDR and HEX shows on the LEDs and displays.
-- **Registers:** SW9 up shows a register: SW4–SW0 = its number (HEX5–HEX4 show it in decimal, like `$0`–`$31` in MARS), HEX3–HEX0 = its value, bits 15..0 with SW5 down and bits 31..16 with SW5 up.
-- **Halt:** if the program reads or writes an address outside the memory map, or a misaligned one, the CPU stops: LEDR9 on, HEX5 = `E`, HEX4 = cause (1 fetch, 2 load, 3 store), HEX3–HEX0 = the address (SW8 up: the PC).
-- To run it again from the start, program the board again: that also restores `.data`.
-
-## Reproduce the tests
-
-From `verif/` (ModelSim): `vsim -c -do "do <script>.do; quit -f"`. Each one prints `PASS` or `FAIL` with the reason. Assemble first if the program changed (step 2).
-
-| Script | What it checks |
-|---|---|
-| `tc4.do` | The 6 self-checking programs, one per instruction group (`src/programs/tc4_*.asm`) |
-| `tc5.do` | Data, load-use, branch and jump hazards (`tc5_*.asm`) |
-| `trace.do` | The R, I and J traces through the 5 stages, written to `verif/traces/` (TC-16) |
-| `tc15.do` | The graded algorithm with its 3 inputs (`count_value_in1..3.asm`) |
-| `cpu11.do`, `cpu6.do`, `cpu5.do` | Professor's encodings, delay slot, hazard unit |
-| `cpu14.do`, `halt.do` | Invalid and misaligned accesses: the visible halt and how the board shows it |
-| `instruction_memory.do` | One byte per address, big-endian fetch |
-| `life.do` | The Game of Life on the board's hardware (a few minutes) |
-| `mmio.do`, `timer.do`, `stack.do`, `hex_debug.do` | Switches, keys, LEDs, HEX, timer, stack region, register view |
-
-From the repo root:
-
-| Command | What it checks |
-|---|---|
-| `python src/tools/check_asm_errors.py` | The assembler's 8 error examples (`src/programs/errors/`): message and exit code |
-| `python src/tools/drill.py src/programs/drill/drill_sort.asm` | A MARS program on our CPU, compared with MARS (also `drill_stats`, `drill_pseudo`) |
-| `make -C verif/verilator compare PROG=<name>` (WSL) | Our CPU in Verilator gives the same trace as the reference simulator ([`verif/verilator/README.md`](verif/verilator/README.md)) |
-
-Which test covers each instruction and case, and the results: [`verif/results/tc16_coverage.md`](verif/results/tc16_coverage.md).
-
-## C programs
-
-`make -C src/c` (WSL) builds every C program in `src/c/` with GCC and our minimal C library, and writes the same `mem/<name>*.hex` images, so steps 4 and 5 are the same. See [`src/c/README.md`](src/c/README.md).
-
-`make -C src/doom` (WSL) builds Doom for the SDRAM region. See [`src/doom/README.md`](src/doom/README.md).
+GPL-2.0 (see [`LICENSE`](LICENSE)), the license of doomgeneric and the original Doom source, which this repo includes in `src/doom/doomgeneric/`. Doom is a trademark of id Software; the WAD is not included.
